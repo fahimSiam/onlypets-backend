@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import axios from 'axios';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -61,6 +62,59 @@ export class AuthService {
       });
     }
     return this.issueTokens(user);
+  }
+
+  /**
+   * Mobile / native Google sign-in. The app obtains a Google ID token on-device
+   * (via expo-auth-session) and sends it here. We verify it against Google,
+   * check the audience matches one of our OAuth client IDs, then issue our JWTs.
+   *
+   * Verification uses Google's tokeninfo endpoint — no extra dependency. For
+   * higher scale, swap to local signature verification via google-auth-library.
+   */
+  async loginWithGoogleIdToken(idToken: string): Promise<AuthTokens> {
+    let payload: {
+      aud: string;
+      sub: string;
+      email?: string;
+      email_verified?: string | boolean;
+      name?: string;
+      picture?: string;
+      exp?: string | number;
+    };
+
+    try {
+      const { data } = await axios.get(
+        'https://oauth2.googleapis.com/tokeninfo',
+        { params: { id_token: idToken } },
+      );
+      payload = data;
+    } catch {
+      throw new UnauthorizedException('Invalid Google token');
+    }
+
+    if (!payload?.sub || !payload.email) {
+      throw new UnauthorizedException('Invalid Google token');
+    }
+
+    // Audience check: the token's `aud` must be one of our configured client IDs.
+    const allowed = [
+      this.config.get<string>('GOOGLE_CLIENT_ID', ''),
+      ...this.config
+        .get<string>('GOOGLE_ALLOWED_AUDIENCES', '')
+        .split(',')
+        .map((s) => s.trim()),
+    ].filter(Boolean);
+    if (allowed.length && !allowed.includes(payload.aud)) {
+      throw new UnauthorizedException('Google token audience mismatch');
+    }
+
+    return this.loginWithGoogle({
+      googleId: payload.sub,
+      email: payload.email,
+      displayName: payload.name ?? payload.email.split('@')[0],
+      avatarUrl: payload.picture ?? '',
+    });
   }
 
   async refresh(userId: string): Promise<AuthTokens> {

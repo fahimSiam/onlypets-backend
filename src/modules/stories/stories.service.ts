@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan } from 'typeorm';
+import { Repository, LessThan } from 'typeorm';
 import { Story } from './entities/story.entity';
 
 @Injectable()
@@ -18,6 +18,7 @@ export class StoriesService {
   }
 
   async getFeedStories(followingIds: string[]): Promise<Story[]> {
+    if (!followingIds.length) return [];
     return this.storyRepo
       .createQueryBuilder('story')
       .leftJoinAndSelect('story.user', 'user')
@@ -32,6 +33,6 @@ export class StoriesService {
   }
 
   async expireOldStories(): Promise<void> {
-    await this.storyRepo.delete({ expiresAt: MoreThan(new Date()) });
+    await this.storyRepo.delete({ expiresAt: LessThan(new Date()) });
   }
 }

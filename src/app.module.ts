@@ -18,6 +18,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { MediaModule } from './modules/media/media.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { CommentsModule } from './modules/comments/comments.module';
+import { HealthController } from './health/health.controller';
 
 @Module({
   imports: [
@@ -60,5 +61,6 @@ import { CommentsModule } from './modules/comments/comments.module';
     NotificationsModule,
     CommentsModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

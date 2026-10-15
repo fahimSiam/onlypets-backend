@@ -6,6 +6,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthService, AuthTokens } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { GoogleLoginDto } from './dto/google-login.dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -34,10 +35,20 @@ export class AuthController {
   }
 
   @Public()
+  @Post('google/mobile')
+  async googleMobile(
+    @Body() dto: GoogleLoginDto,
+  ): Promise<{ data: AuthTokens }> {
+    return this.authService
+      .loginWithGoogleIdToken(dto.idToken)
+      .then((data) => ({ data }));
+  }
+
+  @Public()
   @Get('google')
   @UseGuards(AuthGuard('google'))
   googleAuth() {
-    // Redirects to Google
+    // Redirects to Google (web OAuth flow)
   }
 
   @Public()

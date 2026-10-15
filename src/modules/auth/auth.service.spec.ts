@@ -2,9 +2,13 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UnauthorizedException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import axios from 'axios';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { SubscriptionStatus } from '../users/entities/user.entity';
+
+jest.mock('axios');
+const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 const mockUser = {
   id: 'user-uuid-1',
@@ -131,6 +135,58 @@ describe('AuthService', () => {
       });
       expect(mockUsersService.create).not.toHaveBeenCalled();
       expect(result.user).toEqual(mockUser);
+    });
+  });
+
+  describe('loginWithGoogleIdToken', () => {
+    it('verifies the id token, finds-or-creates the user and issues tokens', async () => {
+      mockedAxios.get.mockResolvedValue({
+        data: {
+          aud: 'client-id',
+          sub: 'g-sub-1',
+          email: 'mobile@gmail.com',
+          name: 'Mobile User',
+          picture: 'https://pic',
+        },
+      } as any);
+      mockUsersService.findByGoogleId.mockResolvedValue(null);
+      mockUsersService.create.mockResolvedValue(mockUser);
+
+      const result = await service.loginWithGoogleIdToken('valid-id-token');
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        'https://oauth2.googleapis.com/tokeninfo',
+        { params: { id_token: 'valid-id-token' } },
+      );
+      expect(mockUsersService.create).toHaveBeenCalled();
+      expect(result).toHaveProperty('accessToken');
+    });
+
+    it('throws UnauthorizedException when Google rejects the token', async () => {
+      mockedAxios.get.mockRejectedValue(new Error('400'));
+      await expect(
+        service.loginWithGoogleIdToken('bad-token'),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('throws UnauthorizedException when the token payload lacks sub/email', async () => {
+      mockedAxios.get.mockResolvedValue({ data: { aud: 'x' } } as any);
+      await expect(
+        service.loginWithGoogleIdToken('incomplete'),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rejects a token whose audience is not in the allow-list', async () => {
+      mockConfigService.get.mockImplementation((key: string, def?: string) => {
+        if (key === 'GOOGLE_CLIENT_ID') return 'expected-client-id';
+        if (key === 'GOOGLE_ALLOWED_AUDIENCES') return '';
+        return def ?? 'test-secret';
+      });
+      mockedAxios.get.mockResolvedValue({
+        data: { aud: 'attacker-client-id', sub: 's', email: 'e@x.com' },
+      } as any);
+      await expect(
+        service.loginWithGoogleIdToken('wrong-aud'),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 
